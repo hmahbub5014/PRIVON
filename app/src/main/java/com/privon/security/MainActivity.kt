@@ -136,7 +136,7 @@ setContent { Dashboard() }
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
                     Text("PRIVON", color = Orange, fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold)
-                    Text("PRIVACY â€¢ SECURITY â€¢ CONTROL", color = Color.LightGray)
+                    Text("PRIVACY | SECURITY | CONTROL", color = Color.LightGray)
                     Spacer(Modifier.height(16.dp))
                     Text("App Lock Manager", color = Color.White,
                         fontSize = 23.sp, fontWeight = FontWeight.Bold)
@@ -156,6 +156,15 @@ Button(
     modifier = Modifier.fillMaxWidth()
 ) {
     Text("Open Install Protection")
+}
+
+Button(
+    onClick = {
+        startActivity(Intent(this@MainActivity, SmsLinkSafetyActivity::class.java))
+    },
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text("Open SMS Link Safety")
 }
 val callScreeningRoleManager = getSystemService(RoleManager::class.java)
 val callScreeningAvailable = callScreeningRoleManager

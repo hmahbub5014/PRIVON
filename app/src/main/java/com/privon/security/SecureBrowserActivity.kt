@@ -32,7 +32,7 @@ class SecureBrowserActivity : ComponentActivity() {
 
         ScreenProtectionStore.apply(window, this)
 setContent {
-            var address by remember { mutableStateOf("https://www.google.com") }
+            var address by remember { mutableStateOf(intent.getStringExtra("privon_initial_url") ?: "https://www.google.com") }
             var pendingUrl by remember { mutableStateOf<String?>(null) }
             var pin by remember { mutableStateOf("") }
             var error by remember { mutableStateOf("") }
