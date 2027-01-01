@@ -1,144 +1,199 @@
-﻿package com.privon.security
+package com.privon.security
 
+import android.content.Intent
+import android.content.ComponentName
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
 
 private val Navy = Color(0xFF101B2B)
 private val Orange = Color(0xFFFF7A1A)
 
+private data class InstalledApp(
+    val name: String,
+    val pkg: String,
+    val icon: android.graphics.drawable.Drawable
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            PrivonDashboard()
-        }
+        setContent { Dashboard() }
     }
-}
 
-@Composable
-fun PrivonDashboard() {
-    var mode by remember { mutableStateOf("Standard Mode") }
+    @Composable
+    private fun Dashboard() {
+        var apps by remember { mutableStateOf(emptyList<InstalledApp>()) }
+        var query by remember { mutableStateOf("") }
+        var refresh by remember { mutableIntStateOf(0) }
+        var auto by remember { mutableStateOf(AppLockStore.autoLock(this)) }
+        var pin by remember { mutableStateOf("") }
+        var confirm by remember { mutableStateOf("") }
+        var pinDialog by remember { mutableStateOf(!AppLockStore.hasPin(this)) }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Orange,
-            background = Navy,
-            surface = Color(0xFF1B2A3D)
-        )
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Navy
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Text(
-                    "PRIVON",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Orange
-                )
-
-                Text(
-                    "PRIVACY • SECURITY • CONTROL",
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
-
-                HorizontalDivider()
-
-                Text(
-                    "Security Dashboard",
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    "Your personal Android protection center."
-                )
-
-                Card {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Operating Mode", fontWeight = FontWeight.Bold)
-
-                        Text("Select your protection mode.")
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = mode == "Standard Mode",
-                                onClick = { mode = "Standard Mode" },
-                                label = { Text("Standard") }
-                            )
-
-                            FilterChip(
-                                selected = mode == "Full Protection",
-                                onClick = { mode = "Full Protection" },
-                                label = { Text("Full Protection") }
-                            )
-                        }
-
-                        Text("Selected: $mode", color = Orange)
-                    }
+        fun loadApps() {
+            val pm = packageManager
+            val list = pm.getInstalledApplications(0).mapNotNull { info ->
+                val pkg = info.packageName
+                if (pkg == packageName || pm.getLaunchIntentForPackage(pkg) == null) {
+                    null
+                } else {
+                    InstalledApp(
+                        pm.getApplicationLabel(info).toString(),
+                        pkg,
+                        pm.getApplicationIcon(info)
+                    )
                 }
+            }.sortedBy { it.name.lowercase() }
 
-                Text(
-                    "Protection Modules",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            AppLockStore.syncApps(this, list.map { it.pkg }.toSet())
+            apps = list
+        }
 
-                val modules = listOf(
-                    "App Lock",
-                    "Website Protection",
-                    "Adult Content Filter",
-                    "Ad Blocker",
-                    "Permission Inspector",
-                    "Screen Privacy",
-                    "Device Protection",
-                    "Call Protection",
-                    "SMS Link Safety"
-                )
+        LaunchedEffect(refresh) { loadApps() }
 
-                modules.forEach { name ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(name, fontWeight = FontWeight.SemiBold)
-                            Text("Planned", color = Orange, fontSize = 12.sp)
+        MaterialTheme(colorScheme = darkColorScheme(primary = Orange, background = Navy)) {
+            Surface(Modifier.fillMaxSize(), color = Navy) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    Text("PRIVON", color = Orange, fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold)
+                    Text("PRIVACY • SECURITY • CONTROL", color = Color.LightGray)
+                    Spacer(Modifier.height(16.dp))
+                    Text("App Lock Manager", color = Color.White,
+                        fontSize = 23.sp, fontWeight = FontWeight.Bold)
+
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("App Lock Accessibility Service",
+                                fontWeight = FontWeight.Bold)
+                            Text("Enable PRIVON in Android Accessibility settings to enforce app locks.",
+                                fontSize = 12.sp)
+                            Button(onClick = {
+                                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }) { Text("Enable App Lock Service") }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Auto-lock newly detected apps", Modifier.weight(1f))
+                                Switch(auto, {
+                                    auto = it
+                                    AppLockStore.setAutoLock(this@MainActivity, it)
+                                })
+                            }
                         }
                     }
-                }
 
-                Text(
-                    "PRIVON Phase 01 • Foundation",
-                    color = Color.LightGray,
-                    fontSize = 11.sp
-                )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        query, { query = it },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Search installed apps") },
+                        singleLine = true
+                    )
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${apps.size} installed apps", color = Color.White)
+                        TextButton(onClick = {
+                            apps.forEach {
+                                AppLockStore.setLocked(this@MainActivity, it.pkg, true)
+                            }
+                            refresh++
+                        }) { Text("Lock All") }
+                    }
+
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(apps.filter {
+                            it.name.contains(query, true) || it.pkg.contains(query, true)
+                        }, key = { it.pkg }) { app ->
+                            var locked by remember(app.pkg, refresh) {
+                                mutableStateOf(AppLockStore.isLocked(this@MainActivity, app.pkg))
+                            }
+
+                            Card {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AndroidView(
+                                        factory = { context ->
+                                            ImageView(context).apply {
+                                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                            }
+                                        },
+                                        update = { it.setImageDrawable(app.icon) },
+                                        modifier = Modifier.size(38.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(app.name, fontWeight = FontWeight.SemiBold)
+                                        Text(app.pkg, fontSize = 9.sp, color = Color.Gray)
+                                    }
+                                    Switch(locked, {
+                                        locked = it
+                                        AppLockStore.setLocked(this@MainActivity, app.pkg, it)
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+
+        if (pinDialog) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Create PRIVON PIN") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Create a six-digit PIN to protect your applications.")
+                        OutlinedTextField(
+                            pin, { pin = it.filter(Char::isDigit).take(6) },
+                            label = { Text("New PIN") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                        )
+                        OutlinedTextField(
+                            confirm, { confirm = it.filter(Char::isDigit).take(6) },
+                            label = { Text("Confirm PIN") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (pin.length == 6 && pin == confirm) {
+                            AppLockStore.setPin(this, pin)
+                            pinDialog = false
+                        }
+                    }) { Text("Save PIN") }
+                }
+            )
         }
     }
 }

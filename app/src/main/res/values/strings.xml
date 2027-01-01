@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PRIVON</string>
+    <string name="privon_accessibility_description">Detects selected protected app launches and displays the PRIVON PIN screen. Does not read screen content.</string>
+</resources>
