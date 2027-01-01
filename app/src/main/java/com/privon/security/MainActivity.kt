@@ -79,6 +79,14 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(16.dp))
                     Text("App Lock Manager", color = Color.White,
                         fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = {
+                            startActivity(Intent(this@MainActivity, SecureBrowserActivity::class.java))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open PRIVON Secure Browser")
+                    }
 
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
