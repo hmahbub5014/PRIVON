@@ -1,4 +1,4 @@
-﻿package com.privon.security
+package com.privon.security
 
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -49,7 +49,9 @@ class InstallReviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        setContent {
+
+        ScreenProtectionStore.apply(window, this)
+setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = orange)) {
                 Surface(Modifier.fillMaxSize(), color = navy) {
                     Column(

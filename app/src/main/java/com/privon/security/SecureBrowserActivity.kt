@@ -29,7 +29,9 @@ class SecureBrowserActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        setContent {
+
+        ScreenProtectionStore.apply(window, this)
+setContent {
             var address by remember { mutableStateOf("https://www.google.com") }
             var pendingUrl by remember { mutableStateOf<String?>(null) }
             var pin by remember { mutableStateOf("") }

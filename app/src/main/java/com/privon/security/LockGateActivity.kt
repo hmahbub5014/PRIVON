@@ -24,7 +24,9 @@ class LockGateActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        target = intent.getStringExtra(TARGET).orEmpty()
+
+        ScreenProtectionStore.apply(window, this)
+target = intent.getStringExtra(TARGET).orEmpty()
 
         setContent {
             var pin by remember { mutableStateOf("") }

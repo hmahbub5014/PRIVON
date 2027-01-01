@@ -36,7 +36,9 @@ private data class InstalledApp(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Dashboard() }
+
+        ScreenProtectionStore.apply(window, this)
+setContent { Dashboard() }
     }
 
     @Composable
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
         var query by remember { mutableStateOf("") }
         var refresh by remember { mutableIntStateOf(0) }
         var auto by remember { mutableStateOf(AppLockStore.autoLock(this)) }
+        var screenProtection by remember { mutableStateOf(ScreenProtectionStore.isEnabled(this)) }
         var pin by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf("") }
         var pinDialog by remember { mutableStateOf(!AppLockStore.hasPin(this)) }
@@ -75,33 +78,52 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
                     Text("PRIVON", color = Orange, fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold)
-                    Text("PRIVACY • SECURITY • CONTROL", color = Color.LightGray)
+                    Text("PRIVACY â€¢ SECURITY â€¢ CONTROL", color = Color.LightGray)
                     Spacer(Modifier.height(16.dp))
                     Text("App Lock Manager", color = Color.White,
                         fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     Button(
-                        onClick = {
-                            startActivity(Intent(this@MainActivity, SecureBrowserActivity::class.java))
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open PRIVON Secure Browser")
-                    Button(
-                        onClick = {
-                            startActivity(
-                                Intent(
-                                    this@MainActivity,
-                                    InstallReviewActivity::class.java
-                                )
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Install Protection")
-                    }
-                    }
+    onClick = {
+        startActivity(Intent(this@MainActivity, SecureBrowserActivity::class.java))
+    },
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text("Open PRIVON Secure Browser")
+}
 
-                    Card(Modifier.fillMaxWidth()) {
+Button(
+    onClick = {
+        startActivity(Intent(this@MainActivity, InstallReviewActivity::class.java))
+    },
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text("Open Install Protection")
+}
+
+Card(Modifier.fillMaxWidth()) {
+    Row(
+        Modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Screen Recording Protection", fontWeight = FontWeight.Bold)
+            Text(
+                "Protect PRIVON screens from screenshots and recording.",
+                fontSize = 11.sp,
+                color = Color.LightGray
+            )
+        }
+        Switch(
+            checked = screenProtection,
+            onCheckedChange = { enabled ->
+                screenProtection = enabled
+                ScreenProtectionStore.setEnabled(this@MainActivity, enabled)
+                ScreenProtectionStore.apply(window, this@MainActivity)
+            }
+        )
+    }
+}
+Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("App Lock Accessibility Service",
                                 fontWeight = FontWeight.Bold)
