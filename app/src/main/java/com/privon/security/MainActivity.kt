@@ -86,6 +86,19 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Open PRIVON Secure Browser")
+                    Button(
+                        onClick = {
+                            startActivity(
+                                Intent(
+                                    this@MainActivity,
+                                    InstallReviewActivity::class.java
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Install Protection")
+                    }
                     }
 
                     Card(Modifier.fillMaxWidth()) {
