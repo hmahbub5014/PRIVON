@@ -1,4 +1,4 @@
-package com.privon.security
+﻿package com.privon.security
 
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -192,14 +192,14 @@ class InstallReviewActivity : ComponentActivity() {
                 packageManager.getPackageArchiveInfo(
                     temp.absolutePath,
                     android.content.pm.PackageManager.PackageInfoFlags.of(
-                        PackageInfo.GET_PERMISSIONS.toLong()
+                        android.content.pm.PackageManager.GET_PERMISSIONS.toLong()
                     )
                 )
             } else {
                 @Suppress("DEPRECATION")
                 packageManager.getPackageArchiveInfo(
                     temp.absolutePath,
-                    PackageInfo.GET_PERMISSIONS
+                    android.content.pm.PackageManager.GET_PERMISSIONS
                 )
             } ?: throw IllegalArgumentException("Invalid or unsupported APK file.")
 
