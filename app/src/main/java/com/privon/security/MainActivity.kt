@@ -166,6 +166,14 @@ Button(
 ) {
     Text("Open SMS Link Safety")
 }
+Button(
+    onClick = {
+        startActivity(Intent(this@MainActivity, ProtectionModeActivity::class.java))
+    },
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text("Protection Mode Settings")
+}
 val callScreeningRoleManager = getSystemService(RoleManager::class.java)
 val callScreeningAvailable = callScreeningRoleManager
     ?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
