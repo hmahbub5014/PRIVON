@@ -163,6 +163,19 @@ Card(Modifier.fillMaxWidth()) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
+            Button(
+                onClick = {
+                    startActivity(
+                        Intent(
+                            this@MainActivity,
+                            UninstallProtectionActivity::class.java
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Uninstall Protection")
+            }
             Text("Screen Recording Protection", fontWeight = FontWeight.Bold)
             Text(
                 "Protect PRIVON screens from screenshots and recording.",
