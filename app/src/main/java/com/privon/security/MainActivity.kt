@@ -1,6 +1,14 @@
 package com.privon.security
 
+import android.app.Activity
+import android.net.VpnService
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
@@ -48,9 +56,58 @@ setContent { Dashboard() }
         var refresh by remember { mutableIntStateOf(0) }
         var auto by remember { mutableStateOf(AppLockStore.autoLock(this)) }
         var screenProtection by remember { mutableStateOf(ScreenProtectionStore.isEnabled(this)) }
+        var adProtection by remember { mutableStateOf(AdBlockStore.isEnabled(this)) }
         var pin by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf("") }
         var pinDialog by remember { mutableStateOf(!AppLockStore.hasPin(this)) }
+
+        val vpnPermissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val serviceIntent = Intent(this@MainActivity, AdBlockVpnService::class.java)
+                    .setAction(AdBlockVpnService.ACTION_START)
+                startForegroundService(serviceIntent)
+                // Actual status arrives from VPN service broadcast.
+            } else {
+                AdBlockStore.setEnabled(this@MainActivity, false)
+                adProtection = false
+            }
+        }
+        DisposableEffect(Unit) {
+            val statusReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == AdBlockVpnService.ACTION_STATUS) {
+                        adProtection = intent.getBooleanExtra(
+                            AdBlockVpnService.EXTRA_RUNNING,
+                            false
+                        )
+                    }
+                }
+            }
+
+            val filter = IntentFilter(AdBlockVpnService.ACTION_STATUS)
+
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(
+                    statusReceiver,
+                    filter,
+                    Context.RECEIVER_NOT_EXPORTED
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(statusReceiver, filter)
+            }
+
+            startService(
+                Intent(this@MainActivity, AdBlockVpnService::class.java)
+                    .setAction(AdBlockVpnService.ACTION_QUERY)
+            )
+
+            onDispose {
+                unregisterReceiver(statusReceiver)
+            }
+        }
 
         fun loadApps() {
             val pm = packageManager
@@ -123,6 +180,54 @@ Card(Modifier.fillMaxWidth()) {
         )
     }
 }
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "DNS-based Ad & Tracker Protection",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Filters selected ad and tracker domains using a local VPN.",
+                                    fontSize = 11.sp,
+                                    color = Color.LightGray
+                                )
+                                Text(
+                                    if (adProtection) "Enabled / starting" else "Disabled",
+                                    fontSize = 11.sp,
+                                    color = if (adProtection) Orange else Color.LightGray
+                                )
+                            }
+                            Switch(
+                                checked = adProtection,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        AdBlockStore.setEnabled(this@MainActivity, true)
+                                        val prepareIntent = VpnService.prepare(this@MainActivity)
+                                        if (prepareIntent == null) {
+                                            startForegroundService(
+                                                Intent(this@MainActivity, AdBlockVpnService::class.java)
+                                                    .setAction(AdBlockVpnService.ACTION_START)
+                                            )
+                                            // Actual status arrives from VPN service broadcast.
+                                        } else {
+                                            vpnPermissionLauncher.launch(prepareIntent)
+                                        }
+                                    } else {
+                                        AdBlockStore.setEnabled(this@MainActivity, false)
+                                        startService(
+                                            Intent(this@MainActivity, AdBlockVpnService::class.java)
+                                                .setAction(AdBlockVpnService.ACTION_STOP)
+                                        )
+                                        adProtection = false
+                                    }
+                                }
+                            )
+                        }
+                    }
 Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("App Lock Accessibility Service",
