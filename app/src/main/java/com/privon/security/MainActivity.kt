@@ -1,6 +1,7 @@
 package com.privon.security
 
 import android.app.Activity
+import android.app.role.RoleManager
 import android.net.VpnService
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -155,6 +156,42 @@ Button(
     modifier = Modifier.fillMaxWidth()
 ) {
     Text("Open Install Protection")
+}
+val callScreeningRoleManager = getSystemService(RoleManager::class.java)
+val callScreeningAvailable = callScreeningRoleManager
+    ?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+val callScreeningActive = callScreeningAvailable &&
+    callScreeningRoleManager!!.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+
+Text(
+    if (!callScreeningAvailable) {
+        "Call screening is not supported on this device."
+    } else if (callScreeningActive) {
+        "Incoming Call Filtering: Active"
+    } else {
+        "Incoming Call Filtering: Not active"
+    },
+    color = if (callScreeningActive) Orange else Color.LightGray,
+    fontSize = 12.sp
+)
+
+Button(
+    onClick = {
+        if (callScreeningAvailable && !callScreeningActive) {
+            startActivity(
+                callScreeningRoleManager!!.createRequestRoleIntent(
+                    RoleManager.ROLE_CALL_SCREENING
+                )
+            )
+        }
+    },
+    enabled = callScreeningAvailable && !callScreeningActive,
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text(
+        if (callScreeningActive) "Call Screening Active"
+        else "Set PRIVON as Call Screening App"
+    )
 }
 
 Card(Modifier.fillMaxWidth()) {
