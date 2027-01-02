@@ -86,6 +86,10 @@ setContent {
                 }
             }
 
+            LaunchedEffect(Unit) {
+                requestUrl(address)
+            }
+
             MaterialTheme(colorScheme = darkColorScheme(primary = orange)) {
                 Surface(Modifier.fillMaxSize(), color = navy) {
                     Column(Modifier.fillMaxSize().padding(12.dp)) {

@@ -2,6 +2,9 @@ package com.privon.security
 
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import androidx.core.content.FileProvider
+import java.security.MessageDigest
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -30,7 +33,9 @@ class InstallReviewActivity : ComponentActivity() {
     private val navy = Color(0xFF101B2B)
     private val orange = Color(0xFFFF7A1A)
 
-    private var selectedUri: Uri? = null
+    private var reviewedApkFile: File? = null
+    private var reviewedSha256: String? = null
+    private var signerFingerprint by mutableStateOf("")
     private var inspectedPackage: String? = null
     private var pendingInstall = false
 
@@ -99,6 +104,11 @@ setContent {
                                 color = Color.LightGray,
                                 fontSize = 12.sp
                             )
+                            Text(
+                                "Signer SHA-256: $signerFingerprint",
+                                color = Color.LightGray,
+                                fontSize = 10.sp
+                            )
 
                             Spacer(Modifier.height(12.dp))
 
@@ -150,7 +160,10 @@ setContent {
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        selectedUri = null
+                                        reviewedApkFile = null
+                                        reviewedSha256 = null
+                                        signerFingerprint = ""
+                                        inspectedPackage = null
                                         reviewed = false
                                         permissions = emptyList()
                                         status = "Installation cancelled."
@@ -185,27 +198,42 @@ setContent {
             status = "Inspecting APK..."
             reviewed = false
 
-            val temp = File(cacheDir, "privon_review.apk")
+            val reviewDir = File(cacheDir, "apk_review")
+            if (!reviewDir.exists() && !reviewDir.mkdirs()) {
+                throw IllegalStateException("Cannot create APK review directory.")
+            }
+            val temp = File(reviewDir, "privon_review.apk")
+            if (temp.exists()) temp.delete()
             contentResolver.openInputStream(uri)?.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
             } ?: throw IllegalStateException("Cannot read selected APK.")
+
+            val fileHash = sha256(temp)
 
             val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
                 packageManager.getPackageArchiveInfo(
                     temp.absolutePath,
                     android.content.pm.PackageManager.PackageInfoFlags.of(
-                        android.content.pm.PackageManager.GET_PERMISSIONS.toLong()
+                        (PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES).toLong()
                     )
                 )
             } else {
                 @Suppress("DEPRECATION")
                 packageManager.getPackageArchiveInfo(
                     temp.absolutePath,
-                    android.content.pm.PackageManager.GET_PERMISSIONS
+                    (PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES)
                 )
             } ?: throw IllegalArgumentException("Invalid or unsupported APK file.")
 
-            selectedUri = uri
+            val signers = info.signingInfo?.apkContentsSigners
+                ?.takeIf { it.isNotEmpty() }
+                ?: throw IllegalArgumentException("APK signer information is unavailable.")
+
+            signerFingerprint = signers.joinToString(" | ") { signer ->
+                sha256(signer.toByteArray())
+            }
+            reviewedApkFile = temp
+            reviewedSha256 = fileHash
             inspectedPackage = info.packageName
             packageNameValue = info.packageName
             appName = info.applicationInfo?.loadLabel(packageManager)?.toString()
@@ -293,7 +321,16 @@ setContent {
     }
 
     private fun requestInstallationConsent() {
-        val uri = selectedUri ?: return
+        val apk = reviewedApkFile
+        if (apk == null || !apk.isFile || reviewedSha256 == null) {
+            status = "APK review file is missing. Inspect the APK again."
+            return
+        }
+        if (sha256(apk) != reviewedSha256) {
+            status = "APK changed after review. Installation blocked; inspect it again."
+            reviewed = false
+            return
+        }
 
         if (inspectedPackage.isNullOrBlank()) {
             status = "APK must be inspected first."
@@ -315,7 +352,7 @@ setContent {
             return
         }
 
-        launchAndroidInstaller(uri)
+        launchAndroidInstaller()
     }
 
     override fun onResume() {
@@ -327,15 +364,31 @@ setContent {
             if (android.os.Build.VERSION.SDK_INT < 26 ||
                 packageManager.canRequestPackageInstalls()
             ) {
-                selectedUri?.let { launchAndroidInstaller(it) }
+                launchAndroidInstaller()
             } else {
                 status = "Installation permission was not granted. No installation started."
             }
         }
     }
 
-    private fun launchAndroidInstaller(uri: Uri) {
+    private fun launchAndroidInstaller() {
         try {
+            val apk = reviewedApkFile
+                ?: throw IllegalStateException("Reviewed APK is unavailable.")
+            val expectedHash = reviewedSha256
+                ?: throw IllegalStateException("Reviewed APK hash is unavailable.")
+
+            if (!apk.isFile || sha256(apk) != expectedHash) {
+                reviewed = false
+                throw SecurityException("APK changed after review. Installation blocked.")
+            }
+
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                apk
+            )
+
             val intent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 data = uri
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -345,5 +398,26 @@ setContent {
         } catch (e: Exception) {
             status = "Android installer could not be opened: ${e.message}"
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") {
+            "%02X".format(it.toInt() and 0xFF)
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String {
+        return MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
     }
 }
