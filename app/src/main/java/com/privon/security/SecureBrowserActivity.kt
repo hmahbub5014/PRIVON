@@ -86,8 +86,8 @@ setContent {
                 }
             }
 
-            LaunchedEffect(Unit) {
-                requestUrl(address)
+            LaunchedEffect(webView) {
+                if (webView != null) requestUrl(address)
             }
 
             MaterialTheme(colorScheme = darkColorScheme(primary = orange)) {
