@@ -4,38 +4,16 @@ import android.telecom.Call
 import android.telecom.CallScreeningService
 
 class IncomingCallScreeningService : CallScreeningService() {
-
     override fun onScreenCall(callDetails: Call.Details) {
-
-        // Only screen incoming calls.
-        if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) {
-            respondToCall(
-                callDetails,
-                CallResponse.Builder().build()
+        val prefs = getSharedPreferences("privon_calls", MODE_PRIVATE)
+        val block = callDetails.callDirection == Call.Details.DIRECTION_INCOMING &&
+            prefs.getBoolean("enabled", true) &&
+            CallRule.shouldBlock(
+                callDetails.handle?.schemeSpecificPart,
+                prefs.getStringSet("exceptions", emptySet()).orEmpty()
             )
-            return
-        }
-
-        val number = callDetails.handle
-            ?.schemeSpecificPart
-            .orEmpty()
-
-        val digitCount = number.count { it.isDigit() }
-
-        // Block numbers containing fewer than 8 digits.
-        val shouldBlock = digitCount < 8
-
-        val response = if (shouldBlock) {
-            CallResponse.Builder()
-                .setDisallowCall(true)
-                .setRejectCall(true)
-                .setSkipCallLog(false)
-                .setSkipNotification(false)
-                .build()
-        } else {
-            CallResponse.Builder().build()
-        }
-
-        respondToCall(callDetails, response)
+        if (block) prefs.edit().putInt("blocked", prefs.getInt("blocked", 0) + 1).apply()
+        respondToCall(callDetails, CallResponse.Builder()
+            .setDisallowCall(block).setRejectCall(block).build())
     }
 }
