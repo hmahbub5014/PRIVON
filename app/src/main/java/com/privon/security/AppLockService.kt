@@ -1,6 +1,10 @@
-﻿package com.privon.security
+package com.privon.security
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.Build
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +18,58 @@ class AppLockService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+
+    private var packageReceiverRegistered = false
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            handler.postDelayed({ syncInstalledApps() }, 500)
+        }
+    }
+
+    private fun syncInstalledApps() {
+        try {
+            val installed = packageManager.getInstalledApplications(0)
+                .asSequence()
+                .filter {
+                    it.packageName != packageName &&
+                    packageManager.getLaunchIntentForPackage(it.packageName) != null
+                }
+                .map { it.packageName }
+                .toSet()
+
+            AppLockStore.syncApps(this, installed)
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to sync installed apps", e)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+
+        if (packageReceiverRegistered) return
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(packageReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(packageReceiver, filter)
+            }
+            packageReceiverRegistered = true
+            syncInstalledApps()
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to register package receiver", e)
+        }
+    }
+
     private var foregroundPackage: String? = null
     private var gatePackage: String? = null
     private var expiryRunnable: Runnable? = null
@@ -92,6 +148,14 @@ class AppLockService : AccessibilityService() {
 
     override fun onDestroy() {
         cancelExpiryCheck()
+        if (packageReceiverRegistered) {
+            try {
+                unregisterReceiver(packageReceiver)
+            } catch (e: Exception) {
+                Log.e(TAG, "Unable to unregister package receiver", e)
+            }
+            packageReceiverRegistered = false
+        }
         super.onDestroy()
     }
 }

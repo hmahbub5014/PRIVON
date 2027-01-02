@@ -152,6 +152,44 @@ setContent { Dashboard() }
             apps = list
         }
 
+        DisposableEffect(Unit) {
+            val packageReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_PACKAGE_ADDED,
+                        Intent.ACTION_PACKAGE_REMOVED,
+                        Intent.ACTION_PACKAGE_REPLACED -> {
+                            val changedPackage = intent.data?.schemeSpecificPart
+                            if (changedPackage != packageName) {
+                                refresh++
+                            }
+                        }
+                    }
+                }
+            }
+
+            val packageFilter = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(
+                    packageReceiver,
+                    packageFilter,
+                    Context.RECEIVER_EXPORTED
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(packageReceiver, packageFilter)
+            }
+
+            onDispose {
+                unregisterReceiver(packageReceiver)
+            }
+        }
         LaunchedEffect(refresh) { loadApps() }
 
         MaterialTheme(colorScheme = darkColorScheme(primary = Orange, background = Navy)) {
