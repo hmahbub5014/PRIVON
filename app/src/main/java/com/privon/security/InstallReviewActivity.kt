@@ -51,12 +51,67 @@ class InstallReviewActivity : ComponentActivity() {
         if (uri != null) inspectApk(uri)
     }
 
+    private val installResultLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        when (result.resultCode) {
+            RESULT_OK -> status = "Android installer returned RESULT_OK. Verify the installed app in Android settings."
+            RESULT_CANCELED -> status = "Installer activity was cancelled or returned no completed result."
+            else -> status = "Installer returned result code: ${result.resultCode}"
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
 
         ScreenProtectionStore.apply(window, this)
-setContent {
+
+        if (savedInstanceState != null) {
+            appName = savedInstanceState.getString("review_app_name").orEmpty()
+            packageNameValue = savedInstanceState.getString("review_package_name").orEmpty()
+            signerFingerprint = savedInstanceState.getString("review_signer").orEmpty()
+            status = savedInstanceState.getString("review_status")
+                ?: "Select an APK file to inspect."
+
+            val savedPath = savedInstanceState.getString("review_apk_path")
+            val savedHash = savedInstanceState.getString("review_apk_hash")
+            val restoredFile = savedPath?.let { File(it) }
+
+            if (restoredFile != null && restoredFile.isFile &&
+                !savedHash.isNullOrBlank() && sha256(restoredFile) == savedHash
+            ) {
+                reviewedApkFile = restoredFile
+                reviewedSha256 = savedHash
+                inspectedPackage = savedInstanceState.getString("review_package_name")
+                reviewed = savedInstanceState.getBoolean("reviewed", false)
+                pendingInstall = savedInstanceState.getBoolean("pending_install", false)
+                val names = savedInstanceState.getStringArrayList("review_permission_names").orEmpty()
+                val explanations = savedInstanceState.getStringArrayList("review_permission_explanations").orEmpty()
+                val risks = savedInstanceState.getStringArrayList("review_permission_risks").orEmpty()
+
+                permissions = if (names.size == explanations.size && names.size == risks.size) {
+                    names.indices.map { index ->
+                        PermissionReview(names[index], explanations[index], risks[index])
+                    }
+                } else {
+                    emptyList()
+                }
+            } else {
+                appName = ""
+                packageNameValue = ""
+                signerFingerprint = ""
+                reviewedApkFile = null
+                reviewedSha256 = null
+                inspectedPackage = null
+                reviewed = false
+                pendingInstall = false
+                permissions = emptyList()
+                status = "Previous APK review expired. Please inspect the APK again."
+            }
+        }
+
+        setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = orange)) {
                 Surface(Modifier.fillMaxSize(), color = navy) {
                     Column(
@@ -105,7 +160,7 @@ setContent {
                                 fontSize = 12.sp
                             )
                             Text(
-                                "Signer SHA-256: $signerFingerprint",
+                                "Signer SHA-256 (not publisher-verified): $signerFingerprint",
                                 color = Color.LightGray,
                                 fontSize = 10.sp
                             )
@@ -193,10 +248,34 @@ setContent {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("review_app_name", appName)
+        outState.putString("review_package_name", packageNameValue)
+        outState.putString("review_signer", signerFingerprint)
+        outState.putString("review_status", status)
+        outState.putString("review_apk_path", reviewedApkFile?.absolutePath)
+        outState.putString("review_apk_hash", reviewedSha256)
+        outState.putBoolean("reviewed", reviewed)
+        outState.putBoolean("pending_install", pendingInstall)
+        outState.putStringArrayList("review_permission_names", ArrayList(permissions.map { it.name }))
+        outState.putStringArrayList("review_permission_explanations", ArrayList(permissions.map { it.explanation }))
+        outState.putStringArrayList("review_permission_risks", ArrayList(permissions.map { it.risk }))
+        super.onSaveInstanceState(outState)
+    }
+
     private fun inspectApk(uri: Uri) {
+        appName = ""
+        packageNameValue = ""
+        signerFingerprint = ""
+        reviewedApkFile = null
+        reviewedSha256 = null
+        inspectedPackage = null
+        permissions = emptyList()
+        reviewed = false
+        pendingInstall = false
+
         try {
             status = "Inspecting APK..."
-            reviewed = false
 
             val reviewDir = File(cacheDir, "apk_review")
             if (!reviewDir.exists() && !reviewDir.mkdirs()) {
@@ -262,64 +341,87 @@ setContent {
     }
 
     private fun explain(permission: String): Pair<String, String> {
+        val p = permission.uppercase()
+
         return when {
-            permission.contains("CAMERA") ->
+            "CAMERA" in p ->
                 "Can access the device camera." to "High"
 
-            permission.contains("RECORD_AUDIO") ->
+            "RECORD_AUDIO" in p ->
                 "Can record audio using the microphone." to "High"
 
-            permission.contains("READ_CONTACTS") ||
-            permission.contains("WRITE_CONTACTS") ->
+            "READ_CONTACTS" in p || "WRITE_CONTACTS" in p ->
                 "Can read or modify contacts." to "High"
 
-            permission.contains("READ_SMS") ||
-            permission.contains("SEND_SMS") ||
-            permission.contains("RECEIVE_SMS") ->
-                "Can access or send SMS messages." to "High"
+            "READ_SMS" in p || "SEND_SMS" in p ||
+            "RECEIVE_SMS" in p || "RECEIVE_MMS" in p ||
+            "RECEIVE_WAP_PUSH" in p ->
+                "Can access or send SMS and messaging data." to "High"
 
-            permission.contains("ACCESS_FINE_LOCATION") ||
-            permission.contains("ACCESS_COARSE_LOCATION") ->
-                "Can access approximate or precise device location." to "High"
+            "ACCESS_FINE_LOCATION" in p ||
+            "ACCESS_COARSE_LOCATION" in p ||
+            "ACCESS_BACKGROUND_LOCATION" in p ->
+                "Can access approximate, precise, or background location." to "High"
 
-            permission.contains("READ_CALL_LOG") ||
-            permission.contains("WRITE_CALL_LOG") ->
-                "Can access call history." to "High"
+            "READ_CALL_LOG" in p || "WRITE_CALL_LOG" in p ||
+            "PROCESS_OUTGOING_CALLS" in p ->
+                "Can access call history or outgoing call information." to "High"
 
-            permission.contains("READ_PHONE_STATE") ->
-                "Can access certain phone and device information." to "Medium"
+            "READ_PHONE_NUMBERS" in p || "READ_PHONE_STATE" in p ||
+            "CALL_PHONE" in p || "ANSWER_PHONE_CALLS" in p ->
+                "Can access phone information or perform call-related actions." to "High"
 
-            permission.contains("READ_EXTERNAL_STORAGE") ||
-            permission.contains("WRITE_EXTERNAL_STORAGE") ||
-            permission.contains("MANAGE_EXTERNAL_STORAGE") ->
+            "MANAGE_EXTERNAL_STORAGE" in p ||
+            "READ_EXTERNAL_STORAGE" in p ||
+            "WRITE_EXTERNAL_STORAGE" in p ->
                 "Can access shared storage or files, subject to Android restrictions." to "High"
 
-            permission.contains("INTERNET") ->
-                "Can access the internet and communicate with online services." to "Medium"
+            "BIND_ACCESSIBILITY_SERVICE" in p ->
+                "Declares an accessibility service that may access sensitive UI information if enabled." to "High"
 
-            permission.contains("ACCESS_NETWORK_STATE") ->
-                "Can inspect network connection status." to "Low"
+            "REQUEST_INSTALL_PACKAGES" in p ||
+            "DELETE_PACKAGES" in p ->
+                "Can request installation or removal of application packages." to "High"
 
-            permission.contains("POST_NOTIFICATIONS") ->
-                "Can request permission to display notifications." to "Low"
-
-            permission.contains("BIND_ACCESSIBILITY_SERVICE") ->
-                "Declares an accessibility service, which may access sensitive UI information if enabled by the user." to "High"
-
-            permission.contains("REQUEST_INSTALL_PACKAGES") ->
-                "Can request installation of other application packages." to "High"
-
-            permission.contains("SYSTEM_ALERT_WINDOW") ->
+            "SYSTEM_ALERT_WINDOW" in p ->
                 "Can request permission to display overlays over other apps." to "High"
 
-            permission.contains("RECEIVE_BOOT_COMPLETED") ->
+            "RECEIVE_BOOT_COMPLETED" in p ->
                 "Can request to start a component after device boot." to "Medium"
+
+            "BIND_DEVICE_ADMIN" in p ||
+            "BIND_VPN_SERVICE" in p ||
+            "BIND_NOTIFICATION_LISTENER_SERVICE" in p ->
+                "Declares a privileged Android service or device-management capability." to "High"
+
+            "BODY_SENSORS" in p ||
+            "ACTIVITY_RECOGNITION" in p ->
+                "Can access body sensor or physical activity information." to "High"
+
+            "BLUETOOTH_SCAN" in p ||
+            "BLUETOOTH_CONNECT" in p ||
+            "BLUETOOTH_ADVERTISE" in p ||
+            "NEARBY_WIFI_DEVICES" in p ->
+                "Can discover or communicate with nearby devices." to "Medium"
+
+            "INTERNET" in p ->
+                "Can access the internet and communicate with online services." to "Medium"
+
+            "ACCESS_NETWORK_STATE" in p ||
+            "ACCESS_WIFI_STATE" in p ->
+                "Can inspect network or Wi-Fi connection status." to "Low"
+
+            "POST_NOTIFICATIONS" in p ->
+                "Can request permission to display notifications." to "Low"
+
+            "VIBRATE" in p ||
+            "WAKE_LOCK" in p ->
+                "Can control vibration or keep the device awake." to "Low"
 
             else ->
                 "Review this Android permission and the application's declared use." to "Review"
         }
     }
-
     private fun requestInstallationConsent() {
         val apk = reviewedApkFile
         if (apk == null || !apk.isFile || reviewedSha256 == null) {
@@ -394,7 +496,7 @@ setContent {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }
-            startActivity(intent)
+            installResultLauncher.launch(intent)
         } catch (e: Exception) {
             status = "Android installer could not be opened: ${e.message}"
         }
