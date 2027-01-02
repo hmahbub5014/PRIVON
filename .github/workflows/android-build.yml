@@ -1,8 +1,8 @@
-﻿name: PRIVON Android Build
+name: PRIVON Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, v1-dev]
   workflow_dispatch:
 
 permissions:
