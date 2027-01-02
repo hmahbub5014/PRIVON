@@ -40,7 +40,34 @@ jobs:
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/privon-release.jks"
           trap 'rm -f "$KEYSTORE_PATH"' EXIT
-          printf '%s' "$PRIVON_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          export KEYSTORE_PATH
+          python3 - <<'PY'
+          import os, re, base64, sys
+
+          raw = os.environ.get("PRIVON_KEYSTORE_BASE64", "")
+          encoded = "".join(raw.split())
+
+          print(f"Keystore Base64 length: {len(encoded)}")
+          invalid = not re.fullmatch(r"[A-Za-z0-9+/]*={0,2}", encoded)
+          if invalid or not encoded or len(encoded) % 4 != 0:
+              print("ERROR: Secret contains invalid Base64 characters or padding.")
+              sys.exit(1)
+
+          try:
+              decoded = base64.b64decode(encoded, validate=True)
+          except Exception:
+              print("ERROR: Base64 decoding failed.")
+              sys.exit(1)
+
+          if not decoded:
+              print("ERROR: Decoded keystore is empty.")
+              sys.exit(1)
+
+          with open(os.environ["KEYSTORE_PATH"], "wb") as f:
+              f.write(decoded)
+
+          print(f"Keystore decoded successfully ({len(decoded)} bytes).")
+          PY
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           export PRIVON_KEYSTORE_PATH="$KEYSTORE_PATH"
