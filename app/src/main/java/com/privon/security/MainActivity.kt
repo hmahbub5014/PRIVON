@@ -228,6 +228,12 @@ Button(
     Text("Open SMS Link Safety")
 }
 Button(
+    onClick = { startActivity(Intent(this@MainActivity, FilterSettingsActivity::class.java)) },
+    modifier = Modifier.fillMaxWidth()
+) {
+    Text("Call & Ad Filter Settings")
+}
+Button(
     onClick = {
         startActivity(Intent(this@MainActivity, ProtectionModeActivity::class.java))
     },

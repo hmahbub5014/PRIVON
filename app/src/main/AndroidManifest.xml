@@ -9,6 +9,7 @@
     <activity android:name=".LockGateActivity" android:exported="false" android:excludeFromRecents="true" />
     <activity android:name=".SecureBrowserActivity" android:exported="false" />
     <activity android:name=".InstallReviewActivity" android:exported="false" />
+    <activity android:name=".FilterSettingsActivity" android:exported="false" />
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
