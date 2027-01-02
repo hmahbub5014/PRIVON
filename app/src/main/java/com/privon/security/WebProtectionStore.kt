@@ -64,22 +64,7 @@ object WebProtectionStore {
         prefs(c).edit().putStringSet(CUSTOM, values).apply()
     }
 
-    fun normalize(input: String): String? {
-        val raw = input.trim().lowercase()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .substringBefore("/")
-            .substringBefore("?")
-            .substringBefore("#")
-            .substringBefore(":")
-            .removePrefix("www.")
-
-        if (raw.isBlank() || raw.contains(" ") || raw.startsWith(".")) return null
-        if (!raw.contains(".") || raw.endsWith(".")) return null
-        if (!raw.matches(Regex("[a-z0-9.-]+"))) return null
-        if (raw.split(".").any { it.isBlank() || it.startsWith("-") || it.endsWith("-") }) return null
-        return raw
-    }
+    fun normalize(input: String): String? = DomainRules.normalize(input)
 
     fun host(url: String): String? {
         return try {

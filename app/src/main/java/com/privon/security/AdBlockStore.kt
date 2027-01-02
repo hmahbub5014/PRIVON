@@ -87,18 +87,5 @@ object AdBlockStore {
         }
     }
 
-    private fun normalize(value: String): String? {
-        val clean = value.trim().lowercase()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .substringBefore("/")
-            .substringBefore(":")
-            .trim('.')
-
-        if (clean.isBlank() || clean.length > 253) return null
-        if (!clean.matches(Regex("[a-z0-9.-]+"))) return null
-        if (".." in clean || clean.startsWith("-")) return null
-
-        return clean
-    }
+    private fun normalize(value: String): String? = DomainRules.normalize(value)
 }
