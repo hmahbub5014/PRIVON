@@ -45,7 +45,10 @@ class AdBlockVpnService : VpnService() {
             }
             ACTION_QUERY -> {
                 broadcastStatus(running.get())
-                if (!running.get()) stopSelf()
+                if (!running.get()) {
+                    AdBlockStore.setEnabled(this, false)
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -54,6 +57,7 @@ class AdBlockVpnService : VpnService() {
                         startProtection()
                     } catch (error: Exception) {
                         Log.e(TAG, "Unable to start protection", error)
+                        AdBlockStore.setEnabled(this, false)
                         stopProtection()
                     }
                 }
@@ -160,6 +164,7 @@ class AdBlockVpnService : VpnService() {
         } finally {
             if (running.get()) {
                 running.set(false)
+                AdBlockStore.setEnabled(this, false)
                 broadcastStatus(false)
                 stopSelf()
             }
@@ -248,10 +253,9 @@ class AdBlockVpnService : VpnService() {
     private fun blockedResponse(query: ByteArray): ByteArray {
         val response = query.copyOf()
 
-        // QR=1, opcode preserved, recursion desired preserved, recursion available,
-        // response code NXDOMAIN.
-        response[2] = ((query[2].toInt() and 0x01) or 0x80).toByte()
-        response[3] = 0x83.toByte()
+        // QR=1, preserve opcode, RD and reserved/AD/CD bits; return NXDOMAIN.
+        response[2] = ((query[2].toInt() and 0x79) or 0x80).toByte()
+        response[3] = ((query[3].toInt() and 0x30) or 0x83).toByte()
 
         for (index in 6..11) response[index] = 0
         return response
@@ -381,6 +385,7 @@ class AdBlockVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        AdBlockStore.setEnabled(this, false)
         stopProtection()
         super.onRevoke()
     }
