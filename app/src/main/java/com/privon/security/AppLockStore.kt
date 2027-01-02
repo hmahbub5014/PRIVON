@@ -2,6 +2,7 @@ package com.privon.security
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -15,10 +16,13 @@ object AppLockStore {
     private const val LOCKED = "locked_apps"
     private const val KNOWN = "known_apps"
     private const val AUTO = "auto_lock_new"
-    @Volatile private var temporarilyUnlockedPackage: String? = null
-    @Volatile private var temporarilyUnlockedUntilElapsed: Long = 0L
+    private data class UnlockGrant(val packageName: String, val expiresAtElapsed: Long)
+    @Volatile private var temporaryUnlockGrant: UnlockGrant? = null
     private const val FAILED_ATTEMPTS = "pin_failed_attempts"
     private const val LOCKOUT_COUNT = "pin_lockout_count"
+    private const val LOCKOUT_UNTIL_ELAPSED = "pin_lockout_until_elapsed"
+    private const val LOCKOUT_BOOT_COUNT = "pin_lockout_boot_count"
+    private const val LOCKOUT_DURATION = "pin_lockout_duration"
     private const val LOCKOUT_UNTIL_WALL = "pin_lockout_until_wall"
 
     private const val UNLOCK_DURATION_MS = 15_000L
@@ -63,16 +67,79 @@ object AppLockStore {
             .putString(SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
             .putString(HASH, Base64.encodeToString(derive(pin, salt), Base64.NO_WRAP))
             .remove(FAILED_ATTEMPTS)
+            .remove(LOCKOUT_UNTIL_ELAPSED)
+                .remove(LOCKOUT_BOOT_COUNT)
+                .remove(LOCKOUT_DURATION)
             .remove(LOCKOUT_UNTIL_WALL)
             .remove(LOCKOUT_COUNT)
             .apply()
     }
 
+    @Synchronized
     fun remainingPinLockoutMs(c: Context): Long {
-        val until = db(c).getLong(LOCKOUT_UNTIL_WALL, 0L)
-        return (until - System.currentTimeMillis()).coerceAtLeast(0L)
+        val prefs = db(c)
+        val duration = if (prefs.contains(LOCKOUT_DURATION)) {
+            prefs.getLong(LOCKOUT_DURATION, cooldowns.first())
+                .coerceIn(cooldowns.first(), cooldowns.last())
+        } else {
+            val previousLockoutCount = prefs.getInt(LOCKOUT_COUNT, 0)
+            val previousIndex = (previousLockoutCount - 1)
+                .coerceIn(0, cooldowns.lastIndex)
+            cooldowns[previousIndex]
+        }
+        val until = prefs.getLong(LOCKOUT_UNTIL_ELAPSED, 0L)
+        val currentBoot = try {
+            Settings.Global.getInt(
+                c.contentResolver,
+                Settings.Global.BOOT_COUNT,
+                -1
+            )
+        } catch (_: Exception) {
+            -1
+        }
+
+        if (currentBoot >= 0) {
+            val savedBoot = prefs.getInt(LOCKOUT_BOOT_COUNT, -2)
+
+            if (until <= 0L) {
+                val oldWallDeadline = prefs.getLong(LOCKOUT_UNTIL_WALL, 0L)
+                if (oldWallDeadline <= 0L) return 0L
+
+                val remaining = (oldWallDeadline - System.currentTimeMillis())
+                    .coerceIn(0L, duration)
+
+                if (remaining <= 0L) {
+                    prefs.edit().remove(LOCKOUT_UNTIL_WALL).apply()
+                    return 0L
+                }
+
+                prefs.edit()
+                    .putLong(LOCKOUT_UNTIL_ELAPSED, SystemClock.elapsedRealtime() + remaining)
+                    .putInt(LOCKOUT_BOOT_COUNT, currentBoot)
+                    .putLong(LOCKOUT_DURATION, duration)
+                    .apply()
+                return remaining
+            }
+
+            if (currentBoot != savedBoot) {
+                val deadline = SystemClock.elapsedRealtime() + duration
+                prefs.edit()
+                    .putLong(LOCKOUT_UNTIL_ELAPSED, deadline)
+                    .putInt(LOCKOUT_BOOT_COUNT, currentBoot)
+                    .putLong(LOCKOUT_UNTIL_WALL, System.currentTimeMillis() + duration)
+                    .apply()
+                return duration
+            }
+
+            return (until - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        }
+
+        val wallDeadline = prefs.getLong(LOCKOUT_UNTIL_WALL, 0L)
+        if (wallDeadline <= 0L) return 0L
+        return (wallDeadline - System.currentTimeMillis()).coerceIn(0L, duration)
     }
 
+    @Synchronized
     fun verify(c: Context, pin: String): Boolean {
         if (!isValidPin(pin)) return false
 
@@ -93,13 +160,16 @@ object AppLockStore {
         if (matches) {
             prefs.edit()
                 .remove(FAILED_ATTEMPTS)
-                .remove(LOCKOUT_UNTIL_WALL)
+                .remove(LOCKOUT_UNTIL_ELAPSED)
+                .remove(LOCKOUT_BOOT_COUNT)
+                .remove(LOCKOUT_DURATION)
+            .remove(LOCKOUT_UNTIL_WALL)
             .remove(LOCKOUT_COUNT)
                 .apply()
             return true
         }
 
-        val attempts = prefs.getInt(FAILED_ATTEMPTS, 0) + 1
+        val attempts = (prefs.getInt(FAILED_ATTEMPTS, 0) + 1).coerceAtMost(5)
         val editor = prefs.edit().putInt(FAILED_ATTEMPTS, attempts)
 
         if (attempts >= 5) {
@@ -107,8 +177,15 @@ object AppLockStore {
             val index = lockoutCount.coerceIn(0, cooldowns.lastIndex)
             val cooldown = cooldowns[index]
 
-            editor.putInt(LOCKOUT_COUNT, lockoutCount + 1)
+            editor.putInt(LOCKOUT_COUNT, (lockoutCount + 1).coerceAtMost(cooldowns.lastIndex))
                 .putInt(FAILED_ATTEMPTS, 0)
+                .putLong(LOCKOUT_UNTIL_ELAPSED, SystemClock.elapsedRealtime() + cooldown)
+                .putInt(LOCKOUT_BOOT_COUNT, try {
+                Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
+            } catch (_: Exception) {
+                -1
+            })
+                .putLong(LOCKOUT_DURATION, cooldown)
                 .putLong(LOCKOUT_UNTIL_WALL, System.currentTimeMillis() + cooldown)
         }
 
@@ -165,20 +242,25 @@ object AppLockStore {
     }
 
     fun unlockTemporarily(c: Context, pkg: String) {
-        temporarilyUnlockedPackage = pkg
-        temporarilyUnlockedUntilElapsed =
-            SystemClock.elapsedRealtime() + UNLOCK_DURATION_MS
+        temporaryUnlockGrant = UnlockGrant(
+            packageName = pkg,
+            expiresAtElapsed = SystemClock.elapsedRealtime() + UNLOCK_DURATION_MS
+        )
+    }
+
+    fun temporaryUnlockRemainingMs(pkg: String): Long {
+        val grant = temporaryUnlockGrant ?: return 0L
+        if (grant.packageName != pkg) return 0L
+
+        val remaining = grant.expiresAtElapsed - SystemClock.elapsedRealtime()
+        if (remaining <= 0L && temporaryUnlockGrant === grant) {
+            temporaryUnlockGrant = null
+        }
+
+        return remaining.coerceAtLeast(0L)
     }
 
     fun isTemporarilyUnlocked(c: Context, pkg: String): Boolean {
-        val active = temporarilyUnlockedPackage == pkg &&
-            SystemClock.elapsedRealtime() < temporarilyUnlockedUntilElapsed
-
-        if (!active && temporarilyUnlockedPackage == pkg) {
-            temporarilyUnlockedPackage = null
-            temporarilyUnlockedUntilElapsed = 0L
-        }
-
-        return active
+        return temporaryUnlockRemainingMs(pkg) > 0L
     }
 }

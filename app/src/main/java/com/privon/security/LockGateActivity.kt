@@ -1,4 +1,4 @@
-package com.privon.security
+﻿package com.privon.security
 
 import android.os.Bundle
 import android.content.Intent
@@ -19,7 +19,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 class LockGateActivity : ComponentActivity() {
-    companion object { const val TARGET = "target_package" }
+    companion object {
+        const val TARGET = "target_package"
+    }
 
     private var target = ""
 
@@ -27,15 +29,19 @@ class LockGateActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         ScreenProtectionStore.apply(window, this)
-target = intent.getStringExtra(TARGET).orEmpty()
+        target = intent.getStringExtra(TARGET).orEmpty()
 
         setContent {
             var pin by remember { mutableStateOf("") }
             var error by remember { mutableStateOf(false) }
-            var lockoutRemaining by remember { mutableLongStateOf(AppLockStore.remainingPinLockoutMs(this@LockGateActivity)) }
+            var lockoutRemaining by remember {
+                mutableLongStateOf(AppLockStore.remainingPinLockoutMs(this@LockGateActivity))
+            }
+
             LaunchedEffect(Unit) {
                 while (true) {
-                    lockoutRemaining = AppLockStore.remainingPinLockoutMs(this@LockGateActivity)
+                    lockoutRemaining =
+                        AppLockStore.remainingPinLockoutMs(this@LockGateActivity)
                     delay(1000)
                 }
             }
@@ -47,8 +53,12 @@ target = intent.getStringExtra(TARGET).orEmpty()
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("PRIVON", color = Color(0xFFFF7A1A),
-                            fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            "PRIVON",
+                            color = Color(0xFFFF7A1A),
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                         Spacer(Modifier.height(18.dp))
                         Text("Application Locked", color = Color.White, fontSize = 23.sp)
                         Text("Enter your 4-6 digit security PIN.", color = Color.LightGray)
@@ -84,26 +94,41 @@ target = intent.getStringExtra(TARGET).orEmpty()
                                 if (AppLockStore.verify(this@LockGateActivity, pin)) {
                                     AppLockStore.unlockTemporarily(this@LockGateActivity, target)
                                     finish()
-                                } else error = true
+                                } else {
+                                    error = true
+                                    lockoutRemaining =
+                                        AppLockStore.remainingPinLockoutMs(this@LockGateActivity)
+                                }
                             }
-                        ) { Text("Unlock App") }
+                        ) {
+                            Text("Unlock App")
+                        }
 
                         TextButton(onClick = {
-                                val home = Intent(Intent.ACTION_MAIN).apply {
-                                    addCategory(Intent.CATEGORY_HOME)
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                startActivity(home)
-                                finish()
-                            }) { Text("Cancel") }
+                            val home = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_HOME)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(home)
+                            finish()
+                        }) {
+                            Text("Cancel")
+                        }
                     }
                 }
             }
         }
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        target = intent.getStringExtra(TARGET).orEmpty()
+
+        val newTarget = intent.getStringExtra(TARGET).orEmpty()
+        setIntent(intent)
+
+        if (newTarget.isNotBlank() && newTarget != target) {
+            target = newTarget
+            recreate()
+        }
     }
 }
