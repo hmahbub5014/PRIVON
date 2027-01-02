@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 class LockGateActivity : ComponentActivity() {
     companion object { const val TARGET = "target_package" }
@@ -31,6 +32,13 @@ target = intent.getStringExtra(TARGET).orEmpty()
         setContent {
             var pin by remember { mutableStateOf("") }
             var error by remember { mutableStateOf(false) }
+            var lockoutRemaining by remember { mutableLongStateOf(AppLockStore.remainingPinLockoutMs(this@LockGateActivity)) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    lockoutRemaining = AppLockStore.remainingPinLockoutMs(this@LockGateActivity)
+                    delay(1000)
+                }
+            }
 
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF7A1A))) {
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF101B2B)) {
@@ -43,13 +51,13 @@ target = intent.getStringExtra(TARGET).orEmpty()
                             fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                         Spacer(Modifier.height(18.dp))
                         Text("Application Locked", color = Color.White, fontSize = 23.sp)
-                        Text("Enter your six-digit security PIN.", color = Color.LightGray)
+                        Text("Enter your 4-6 digit security PIN.", color = Color.LightGray)
 
                         Spacer(Modifier.height(20.dp))
                         OutlinedTextField(
                             value = pin,
                             onValueChange = {
-                                pin = it.filter(Char::isDigit).take(6)
+                                pin = it.filter { digit -> digit in '0'..'9' }.take(6)
                                 error = false
                             },
                             label = { Text("Security PIN") },
@@ -60,13 +68,18 @@ target = intent.getStringExtra(TARGET).orEmpty()
                             )
                         )
 
-                        if (error) {
+                        if (lockoutRemaining > 0L) {
+                            Text(
+                                "Too many incorrect attempts. Try again in ${((lockoutRemaining + 999) / 1000)} seconds.",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else if (error) {
                             Text("Incorrect PIN", color = MaterialTheme.colorScheme.error)
                         }
 
                         Spacer(Modifier.height(16.dp))
                         Button(
-                            enabled = pin.length == 6,
+                            enabled = AppLockStore.isValidPin(pin) && lockoutRemaining <= 0L,
                             onClick = {
                                 if (AppLockStore.verify(this@LockGateActivity, pin)) {
                                     AppLockStore.unlockTemporarily(this@LockGateActivity, target)

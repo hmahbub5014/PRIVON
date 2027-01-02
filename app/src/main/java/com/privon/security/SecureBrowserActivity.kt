@@ -235,10 +235,10 @@ setContent {
                         title = { Text("Website password required") },
                         text = {
                             Column {
-                                Text("Enter your PRIVON six-digit PIN to continue.")
+                                Text("Enter your PRIVON 4–6 digit PIN to continue.")
                                 OutlinedTextField(
                                     value = pin,
-                                    onValueChange = { pin = it.filter(Char::isDigit).take(6) },
+                                    onValueChange = { pin = it.filter { digit -> digit in '0'..'9' }.take(6) },
                                     label = { Text("Security PIN") },
                                     visualTransformation = PasswordVisualTransformation(),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -262,7 +262,7 @@ setContent {
                                 } else {
                                     error = "Incorrect PIN"
                                 }
-                            }, enabled = pin.length == 6) { Text("Continue") }
+                            }, enabled = AppLockStore.isValidPin(pin)) { Text("Continue") }
                         },
                         dismissButton = {
                             TextButton(onClick = { pendingUrl = null; pin = "" }) {

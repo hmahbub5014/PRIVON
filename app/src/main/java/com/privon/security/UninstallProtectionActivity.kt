@@ -97,7 +97,7 @@ class UninstallProtectionActivity : ComponentActivity() {
                             OutlinedTextField(
                                 value = pin,
                                 onValueChange = { value ->
-                                    if (value.length <= 6 && value.all { it.isDigit() }) {
+                                    if (value.length <= 6 && value.all { it in '0'..'9' }) {
                                         pin = value
                                     }
                                 },
@@ -144,7 +144,7 @@ class UninstallProtectionActivity : ComponentActivity() {
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = pin.length == 6
+                                enabled = AppLockStore.isValidPin(pin)
                             ) {
                                 Text(
                                     if (enabled) {
