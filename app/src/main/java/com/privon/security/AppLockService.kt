@@ -79,6 +79,7 @@ class AppLockService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
+        if (!AppLockStore.hasPin(this)) return
 
         foregroundPackage = pkg
 

@@ -81,6 +81,7 @@ setContent { Dashboard() }
         var adProtection by remember { mutableStateOf(AdBlockStore.isEnabled(this)) }
         var pin by remember { mutableStateOf("") }
         var confirm by remember { mutableStateOf("") }
+        var pinError by remember { mutableStateOf("") }
         var pinDialog by remember { mutableStateOf(!AppLockStore.hasPin(this)) }
         var changePinDialog by remember { mutableStateOf(false) }
         var currentPin by remember { mutableStateOf("") }
@@ -151,7 +152,9 @@ setContent { Dashboard() }
                 }
             }.sortedBy { it.name.lowercase() }
 
-            AppLockStore.syncApps(this, list.map { it.pkg }.toSet())
+            if (AppLockStore.hasPin(this@MainActivity) && !appLockAccessibilityEnabled) {
+                AppLockStore.syncApps(this@MainActivity, list.map { it.pkg }.toSet())
+            }
             apps = list
         }
 
@@ -374,11 +377,8 @@ Card(Modifier.fillMaxWidth()) {
                                 color = if (appLockAccessibilityEnabled) Color(0xFF4CAF50) else Color(0xFFE57373),
                                 fontWeight = FontWeight.Bold
                             )
-                            Text("Enable PRIVON in Android Accessibility settings to enforce app locks.",
-                                fontSize = 12.sp)
-                            Button(onClick = {
-                                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                            }) { Text("Enable App Lock Service") }
+                            Text(if (!AppLockStore.hasPin(this@MainActivity)) "Create a PIN first to activate App Lock." else if (appLockAccessibilityEnabled) "App Lock is active while this service remains enabled." else "Enable PRIVON in Android Accessibility settings to enforce app locks.", fontSize = 12.sp)
+                            Button(enabled = AppLockStore.hasPin(this@MainActivity), onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Enable App Lock Service") }
 
                     Button(onClick = {
                         currentPin = ""
@@ -524,15 +524,16 @@ Card(Modifier.fillMaxWidth()) {
                 title = { Text("Create PRIVON PIN") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Create a PIN containing 4 to 6 digits to protect your applications.")
+                        Text("Create a 4 to 6 digit PIN. App Lock will activate after you enable the Accessibility Service.")
+                        if (pinError.isNotEmpty()) Text(pinError, color = MaterialTheme.colorScheme.error)
                         OutlinedTextField(
-                            pin, { pin = it.filter { digit -> digit in '0'..'9' }.take(6) },
+                            pin, { pin = it.filter { digit -> digit in '0'..'9' }.take(6); pinError = "" },
                             label = { Text("New PIN") },
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                         )
                         OutlinedTextField(
-                            confirm, { confirm = it.filter { digit -> digit in '0'..'9' }.take(6) },
+                            confirm, { confirm = it.filter { digit -> digit in '0'..'9' }.take(6); pinError = "" },
                             label = { Text("Confirm PIN") },
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
@@ -541,10 +542,11 @@ Card(Modifier.fillMaxWidth()) {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (AppLockStore.isValidPin(pin) && pin == confirm) {
-                            AppLockStore.setPin(this, pin)
-                            pinDialog = false
-                        }
+                        when {
+                                !AppLockStore.isValidPin(pin) -> pinError = "PIN must contain 4 to 6 digits."
+                                pin != confirm -> pinError = "PIN and confirmation do not match."
+                                else -> { AppLockStore.setPin(this@MainActivity, pin); pinError = ""; pinDialog = false }
+                            }
                     }) { Text("Save PIN") }
                 }
             )
