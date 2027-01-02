@@ -30,6 +30,12 @@ class PrivonAdminReceiver : DeviceAdminReceiver() {
                 context.packageName,
                 true
             )
+
+            if (!policy.isUninstallBlocked(admin, context.packageName)) {
+                android.util.Log.e("PRIVON", "Uninstall protection was not confirmed after provisioning.")
+            } else {
+                android.util.Log.i("PRIVON", "Uninstall protection confirmed after provisioning.")
+            }
         } catch (error: Exception) {
             android.util.Log.e(
                 "PRIVON",

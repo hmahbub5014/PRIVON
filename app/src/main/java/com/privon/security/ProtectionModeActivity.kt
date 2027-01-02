@@ -7,21 +7,33 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 class ProtectionModeActivity : ComponentActivity() {
 
+    private val deviceOwnerState = mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        refreshDeviceOwnerStatus()
+    }
+
+    private fun refreshDeviceOwnerStatus() {
+        val policy = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        deviceOwnerState.value = policy.isDeviceOwnerApp(packageName)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val policy = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        val isOwner = policy.isDeviceOwnerApp(packageName)
+        refreshDeviceOwnerStatus()
 
         setContent {
             ProtectionModeScreen(
-                isDeviceOwner = isOwner,
+                isDeviceOwner = deviceOwnerState.value,
                 onBack = { finish() }
             )
         }

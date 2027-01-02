@@ -17,8 +17,25 @@ import androidx.compose.ui.unit.sp
 
 class UninstallProtectionActivity : ComponentActivity() {
 
+    private val isOwnerState = mutableStateOf(false)
+    private val enabledState = mutableStateOf(false)
+
     private val navy = Color(0xFF101B2B)
     private val orange = Color(0xFFFF7A1A)
+
+    override fun onResume() {
+        super.onResume()
+        refreshProtectionState()
+    }
+
+    private fun refreshProtectionState() {
+        val policy = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val admin = ComponentName(this, PrivonAdminReceiver::class.java)
+
+        val isOwner = policy.isDeviceOwnerApp(packageName)
+        isOwnerState.value = isOwner
+        enabledState.value = isOwner && policy.isUninstallBlocked(admin, packageName)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,17 +43,12 @@ class UninstallProtectionActivity : ComponentActivity() {
         setContent {
             var pin by remember { mutableStateOf("") }
             var message by remember { mutableStateOf("") }
+
             val policy = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
             val admin = ComponentName(this, PrivonAdminReceiver::class.java)
-            val isOwner = policy.isDeviceOwnerApp(packageName)
-            val isAdmin = policy.isAdminActive(admin)
 
-            var enabled by remember(isOwner, isAdmin) {
-                mutableStateOf(
-                    isOwner && isAdmin &&
-                        policy.isUninstallBlocked(admin, packageName)
-                )
-            }
+            val isOwner = isOwnerState.value
+            var enabled by enabledState
 
             MaterialTheme(colorScheme = darkColorScheme(primary = orange)) {
                 Surface(
@@ -67,20 +79,28 @@ class UninstallProtectionActivity : ComponentActivity() {
                             color = Color.White
                         )
 
-                        if (isOwner && isAdmin) {
+                        if (isOwner) {
                             Text(
                                 "Full Protection Mode is available on this device.",
                                 color = Color.Green
                             )
 
                             Text(
-                                if (enabled) "Enter your PRIVON PIN to disable uninstall protection." else "Enter your PRIVON PIN to enable uninstall protection.",
+                                if (enabled) {
+                                    "Enter your PRIVON PIN to disable uninstall protection."
+                                } else {
+                                    "Enter your PRIVON PIN to enable uninstall protection."
+                                },
                                 color = Color.LightGray
                             )
 
                             OutlinedTextField(
                                 value = pin,
-                                onValueChange = { value -> if (value.length <= 6 && value.all { it.isDigit() }) pin = value },
+                                onValueChange = { value ->
+                                    if (value.length <= 6 && value.all { it.isDigit() }) {
+                                        pin = value
+                                    }
+                                },
                                 label = { Text("PRIVON PIN") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true
@@ -98,15 +118,28 @@ class UninstallProtectionActivity : ComponentActivity() {
                                                 packageName,
                                                 !enabled
                                             )
-                                            enabled = !enabled
-                                            message = if (enabled) {
+
+                                            val updated = policy.isUninstallBlocked(
+                                                admin,
+                                                packageName
+                                            )
+
+                                            if (updated == enabled) {
+                                                throw IllegalStateException(
+                                                    "Android did not confirm the requested restriction change."
+                                                )
+                                            }
+
+                                            enabled = updated
+                                            message = if (updated) {
                                                 "Uninstall protection enabled."
                                             } else {
                                                 "Uninstall protection disabled."
                                             }
                                             pin = ""
                                         } catch (error: Exception) {
-                                            message = "Android could not change the uninstall restriction: ${error.message}"
+                                            message =
+                                                "Android could not change the uninstall restriction: ${error.message}"
                                         }
                                     }
                                 },
@@ -114,8 +147,11 @@ class UninstallProtectionActivity : ComponentActivity() {
                                 enabled = pin.length == 6
                             ) {
                                 Text(
-                                    if (enabled) "Disable Protection (PIN required)"
-                                    else "Enable Protection (PIN required)"
+                                    if (enabled) {
+                                        "Disable Protection (PIN required)"
+                                    } else {
+                                        "Enable Protection (PIN required)"
+                                    }
                                 )
                             }
                         } else {
@@ -138,7 +174,7 @@ class UninstallProtectionActivity : ComponentActivity() {
 
                         OutlinedButton(
                             onClick = { finish() },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Back")
                         }
