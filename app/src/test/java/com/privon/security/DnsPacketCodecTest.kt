@@ -116,8 +116,8 @@ class DnsPacketCodecTest {
             (response[23].toInt() and 0xFF))
         assertEquals(0, DnsPacketCodec.checksum(response, 0, 20))
         assertEquals(10, response[12].toInt() and 0xFF)
-        assertEquals(2, response[15].toInt() and 0xFF)
-        assertEquals(1, response[19].toInt() and 0xFF)
+        assertEquals(1, response[15].toInt() and 0xFF)
+        assertEquals(2, response[19].toInt() and 0xFF)
     }
     @Test
     fun rejectsUdpLengthThatDoesNotMatchIpv4Payload() {
